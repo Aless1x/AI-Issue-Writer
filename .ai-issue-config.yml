@@ -1,0 +1,58 @@
+# AI Issue Writer Configuration
+
+llm:
+  # OpenAI-compatible API endpoint (without trailing /chat/completions)
+  api_url: "https://your-llm-endpoint/v1"
+  # Model name to use
+  model: "your-model-name"
+
+# Label that triggers the AI issue processing
+trigger_label: "ai-process"
+
+# Project context provided to the LLM for better understanding
+project_context: |
+  Describe your project here. Include architecture, tech stack,
+  coding conventions, and any other relevant context that helps
+  the LLM understand and categorize issues correctly.
+
+# GitHub Project ID (e.g., "PVT_kwDOxxxxxx")
+# Find it in your Project URL: github.com/orgs/<org>/projects/<number>
+# The ID is the numeric part at the end
+project_id: "YOUR_PROJECT_ID"
+
+# Custom fields to be filled by the LLM
+# Only field names are required - types and options are read from GitHub Project automatically
+fields:
+  - "Epic"
+  - "Category"
+  - "Priority"
+  - "Target Release"
+
+# Optional: Override allowed options for specific fields
+# fields:
+#   - name: "Priority"
+#     allowed_options: ["High", "Critical"]  # LLM can only choose from these
+#   - "Epic"
+#   - "Category"
+#   - "Target Release"
+
+# Template for the new issue description
+# Use {{overview}}, {{criteria}}, {{notes}} as placeholders
+description_template: |
+  ## Overview
+  {{overview}}
+
+  ## Acceptance Criteria
+  {{criteria}}
+
+  ## Technical Notes
+  {{notes}}
+
+# Target status to set after processing (must match a status in your Project)
+target_status: "Ready"
+
+# Remove trigger label after processing
+remove_trigger_label: true
+
+# Dry run mode (true = no changes will be made, only logged)
+dry_run: false
