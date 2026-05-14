@@ -15,26 +15,47 @@ project_context: |
   coding conventions, and any other relevant context that helps
   the LLM understand and categorize issues correctly.
 
-# GitHub Project ID (e.g., "PVT_kwDOxxxxxx")
-# Find it in your Project URL: github.com/orgs/<org>/projects/<number>
-# The ID is the numeric part at the end
-project_id: "YOUR_PROJECT_ID"
+# GitHub Project number (from the URL: github.com/users/<name>/projects/<number>)
+# Use ONLY the number, e.g. "3"
+project_id: "3"
+
+# Field IDs from your GitHub Project (required for User-level Projects)
+# How to find field IDs:
+# 1. Open your GitHub Project in the browser
+# 2. Open DevTools (F12) → Network tab → filter by "graphql"
+# 3. Click on any field in the project to trigger a GraphQL request
+# 4. In the request payload, look for "fieldId" values
+field_ids:
+  Epic: "PVTSSF_lADOxxxxxx"
+  Category: "PVTSSF_lADOxxxxxx"
+  Priority: "PVTSSF_lADOxxxxxx"
+  Target Release: "PVTSSF_lADOxxxxxx"
+
+# Field types and options for single_select fields
+# Use "text" for plain text fields
+# For single_select, provide the option IDs (found the same way as field IDs)
+field_types:
+  Epic: "text"
+  Category:
+    type: "single_select"
+    options:
+      "Frontend": "PVTSSO_lADOxxxxxx"
+      "Backend": "PVTSSO_lADOxxxxxx"
+  Priority:
+    type: "single_select"
+    options:
+      "Low": "PVTSSO_lADOxxxxxx"
+      "Medium": "PVTSSO_lADOxxxxxx"
+      "High": "PVTSSO_lADOxxxxxx"
+  Target Release: "text"
 
 # Custom fields to be filled by the LLM
-# Only field names are required - types and options are read from GitHub Project automatically
+# Only field names are required - types and options are read from field_types above
 fields:
   - "Epic"
   - "Category"
   - "Priority"
   - "Target Release"
-
-# Optional: Override allowed options for specific fields
-# fields:
-#   - name: "Priority"
-#     allowed_options: ["High", "Critical"]  # LLM can only choose from these
-#   - "Epic"
-#   - "Category"
-#   - "Target Release"
 
 # Template for the new issue description
 # Use {{overview}}, {{criteria}}, {{notes}} as placeholders

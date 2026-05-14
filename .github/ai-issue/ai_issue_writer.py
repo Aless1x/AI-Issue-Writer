@@ -8,6 +8,7 @@ then updates the GitHub Project item accordingly.
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -66,6 +67,60 @@ class Config:
         return result
 
     @property
+    def field_ids(self):
+        return self.data.get("field_ids")
+
+    @property
+    def field_types(self):
+        raw = self.data.get("field_types", {})
+        result = {}
+        for name, info in raw.items():
+            if isinstance(info, str):
+                result[name] = {"type": info, "options": None}
+            elif isinstance(info, dict):
+                result[name] = {
+                    "type": info["type"],
+                    "options": info.get("options"),
+                }
+        return result
+
+    @property
+    def field_ids(self):
+        return self.data.get("field_ids")
+
+    @property
+    def field_types(self):
+        raw = self.data.get("field_types", {})
+        result = {}
+        for name, info in raw.items():
+            if isinstance(info, str):
+                result[name] = {"type": info, "options": None}
+            elif isinstance(info, dict):
+                result[name] = {
+                    "type": info["type"],
+                    "options": info.get("options"),
+                }
+        return result
+
+    @property
+    def field_ids(self):
+        return self.data.get("field_ids")
+
+    @property
+    def field_types(self):
+        raw = self.data.get("field_types", {})
+        result = {}
+        for name, info in raw.items():
+            if isinstance(info, str):
+                result[name] = {"type": info, "options": None}
+            elif isinstance(info, dict):
+                result[name] = {
+                    "type": info["type"],
+                    "options": info.get("options"),
+                }
+        return result
+
+    @property
     def description_template(self):
         return self.data.get("description_template", "")
 
@@ -102,6 +157,19 @@ class GitHubClient:
             "Content-Type": "application/json",
             "X-GitHub-Api-Version": "2022-11-28",
         }
+        self._owner_type = None
+
+    def _get_owner_type(self):
+        if self._owner_type is None:
+            resp = requests.get(f"https://api.github.com/users/{self.owner}", headers=self.headers)
+            resp.raise_for_status()
+            data = resp.json()
+            self._owner_type = "organization" if data.get("type") == "Organization" else "user"
+        return self._owner_type
+
+    def _build_query(self, query_template):
+        owner_type = self._get_owner_type()
+        return query_template.replace("$ownerType(login: $owner)", f"{owner_type}(login: $owner)")
 
     def get_issue(self, issue_number):
         """Get issue details via REST API"""
@@ -111,9 +179,9 @@ class GitHubClient:
 
     def get_project_fields(self, project_id):
         """Get all custom fields from a GitHub Project via GraphQL"""
-        query = """
+        query_template = """
         query($owner: String!, $projectNumber: Int!) {
-            organization(login: $owner) {
+            $ownerType(login: $owner) {
                 projectV2(number: $projectNumber) {
                     id
                     fields(first: 100) {
@@ -136,6 +204,7 @@ class GitHubClient:
             }
         }
         """
+        query = self._build_query(query_template)
         project_number = self._extract_project_number(project_id)
         variables = {"owner": self.owner, "projectNumber": project_number}
         resp = requests.post(
@@ -147,7 +216,7 @@ class GitHubClient:
         data = resp.json()
         if "errors" in data:
             raise Exception(f"GraphQL error: {data['errors']}")
-        project = data["data"]["organization"]["projectV2"]
+        project = data["data"][self._owner_type]["projectV2"]
         fields = []
         for node in project["fields"]["nodes"]:
             field = {"id": node["id"], "name": node["name"]}
@@ -162,9 +231,9 @@ class GitHubClient:
     def get_project_item_id(self, project_id, issue_node_id):
         """Get the project item ID for a given issue"""
         project_number = self._extract_project_number(project_id)
-        query = """
+        query_template = """
         query($owner: String!, $projectNumber: Int!) {
-            organization(login: $owner) {
+            $ownerType(login: $owner) {
                 projectV2(number: $projectNumber) {
                     items(first: 100) {
                         nodes {
@@ -181,6 +250,7 @@ class GitHubClient:
             }
         }
         """
+        query = self._build_query(query_template)
         variables = {"owner": self.owner, "projectNumber": project_number}
         resp = requests.post(
             self.graphql_url,
@@ -191,7 +261,7 @@ class GitHubClient:
         data = resp.json()
         if "errors" in data:
             raise Exception(f"GraphQL error: {data['errors']}")
-        items = data["data"]["organization"]["projectV2"]["items"]["nodes"]
+        items = data["data"][self._owner_type]["projectV2"]["items"]["nodes"]
         for item in items:
             if item["content"] and item["content"]["id"] == issue_node_id:
                 return item["id"]
@@ -226,9 +296,9 @@ class GitHubClient:
     def get_all_project_issues(self, project_id):
         """Get all issue titles in the project"""
         project_number = self._extract_project_number(project_id)
-        query = """
+        query_template = """
         query($owner: String!, $projectNumber: Int!) {
-            organization(login: $owner) {
+            $ownerType(login: $owner) {
                 projectV2(number: $projectNumber) {
                     items(first: 100) {
                         nodes {
@@ -244,6 +314,7 @@ class GitHubClient:
             }
         }
         """
+        query = self._build_query(query_template)
         variables = {"owner": self.owner, "projectNumber": project_number}
         resp = requests.post(
             self.graphql_url,
@@ -254,7 +325,7 @@ class GitHubClient:
         data = resp.json()
         if "errors" in data:
             raise Exception(f"GraphQL error: {data['errors']}")
-        items = data["data"]["organization"]["projectV2"]["items"]["nodes"]
+        items = data["data"][self._owner_type]["projectV2"]["items"]["nodes"]
         issues = []
         for item in items:
             content = item.get("content")
@@ -348,20 +419,17 @@ class GitHubClient:
         return resp.json()
 
     def _extract_project_number(self, project_id):
-        """Extract project number from project ID or use it directly"""
+        """Extract project number from project ID string or use it directly as number"""
         if project_id.isdigit():
             return int(project_id)
-        query = "query($id: ID!) { node(id: $id) { ... on ProjectV2 { number } } }"
-        resp = requests.post(
-            self.graphql_url,
-            headers=self.graphql_headers,
-            json={"query": query, "variables": {"id": project_id}},
+        match = re.search(r'/projects/(\d+)', project_id)
+        if match:
+            return int(match.group(1))
+        raise Exception(
+            f"Invalid project_id: '{project_id}'. "
+            "Use the project number from the URL (e.g. '5' or the full URL "
+            "'https://github.com/users/<name>/projects/<number>')"
         )
-        resp.raise_for_status()
-        data = resp.json()
-        if "errors" in data:
-            raise Exception(f"GraphQL error: {data['errors']}")
-        return data["data"]["node"]["number"]
 
 
 class LLMClient:
@@ -419,7 +487,7 @@ class LLMClient:
         return json.loads(content)
 
 
-def build_prompt(config, issue, project_issues, project_fields):
+def build_prompt(config, issue, project_issues, project_fields, agents_md_content=None):
     """Build the prompt for the LLM"""
     field_descriptions = []
     for field in project_fields:
@@ -439,12 +507,19 @@ def build_prompt(config, issue, project_issues, project_fields):
         [f"  - #{i['number']}: {i['title']}" for i in project_issues]
     )
 
+    agents_md_section = ""
+    if agents_md_content:
+        agents_md_section = f"""AGENTS.MD CONTEXT:
+{agents_md_content}
+
+"""
+
     prompt = f"""You are helping to structure a GitHub issue.
 
 PROJECT CONTEXT:
 {config.project_context}
 
-EXISTING ISSUES IN PROJECT:
+{agents_md_section}EXISTING ISSUES IN PROJECT:
 {issue_titles}
 
 FIELDS TO FILL:
@@ -484,6 +559,16 @@ def main():
 
     config = Config()
 
+    repo_root = Path(__file__).parent.parent.parent
+    agents_md_path = repo_root / "AGENTS.md"
+    agents_md_content = None
+    if agents_md_path.exists():
+        agents_md_content = agents_md_path.read_text()
+        print(f"  Found AGENTS.md ({len(agents_md_content)} chars)")
+    else:
+        print("  No AGENTS.md found, skipping")
+    print()
+
     github_token = os.environ.get("GITHUB_TOKEN")
     llm_api_key = os.environ.get("LLM_API_KEY")
     repo_owner = os.environ.get("REPO_OWNER")
@@ -509,19 +594,35 @@ def main():
     print(f"  Current description: {len(issue.get('body', '') or '')} chars")
     print()
 
-    print("Fetching project fields...")
-    project_fields = github.get_project_fields(config.project_id)
-    field_names = [f["name"] for f in project_fields]
-    print(f"  Found {len(project_fields)} fields: {', '.join(field_names)}")
-    print()
-
-    print("Fetching project issues...")
-    project_issues = github.get_all_project_issues(config.project_id)
-    print(f"  Found {len(project_issues)} issues in project")
+    if config.field_ids:
+        print("Using field_ids from config (skipping GraphQL field fetch)")
+        project_fields = []
+        for name, field_id in config.field_ids.items():
+            ft = config.field_types.get(name, {})
+            options = ft.get("options")
+            project_fields.append({
+                "id": field_id,
+                "name": name,
+                "type": ft.get("type", "text"),
+                "options": {opt: opt for opt in options} if options else None,
+            })
+        field_names = [f["name"] for f in project_fields]
+        print(f"  Configured {len(project_fields)} fields: {', '.join(field_names)}")
+        project_issues = []
+        print("  Skipping project issues fetch (no GraphQL access needed)")
+    else:
+        print("Fetching project fields...")
+        project_fields = github.get_project_fields(config.project_id)
+        field_names = [f["name"] for f in project_fields]
+        print(f"  Found {len(project_fields)} fields: {', '.join(field_names)}")
+        print()
+        print("Fetching project issues...")
+        project_issues = github.get_all_project_issues(config.project_id)
+        print(f"  Found {len(project_issues)} issues in project")
     print()
 
     print("Building LLM prompt...")
-    prompt = build_prompt(config, issue, project_issues, project_fields)
+    prompt = build_prompt(config, issue, project_issues, project_fields, agents_md_content)
     print("  Prompt ready")
     print()
 
@@ -554,11 +655,18 @@ def main():
     project_id = config.project_id
     issue_node_id = issue.get("node_id")
 
-    item_id = github.get_project_item_id(project_id, issue_node_id)
-    if not item_id:
-        print("  WARNING: Issue not found in project, adding it...")
-        item_id = github.add_issue_to_project(project_id, issue_node_id)
-        print(f"  Added to project with item_id: {item_id}")
+    if config.field_ids:
+        item_id = github.get_project_item_id(project_id, issue_node_id)
+        if not item_id:
+            print("  WARNING: Issue not found in project, adding it...")
+            item_id = github.add_issue_to_project(project_id, issue_node_id)
+            print(f"  Added to project with item_id: {item_id}")
+    else:
+        item_id = github.get_project_item_id(project_id, issue_node_id)
+        if not item_id:
+            print("  WARNING: Issue not found in project, adding it...")
+            item_id = github.add_issue_to_project(project_id, issue_node_id)
+            print(f"  Added to project with item_id: {item_id}")
 
     for field_name, value in result.get("fields", {}).items():
         field = next((f for f in project_fields if f["name"] == field_name), None)
@@ -567,12 +675,16 @@ def main():
             continue
 
         if field["type"] == "single_select":
-            option_id = field["options"].get(value)
-            if option_id:
-                print(f"  Setting {field_name} = {value}")
-                github.update_project_item_single_select(project_id, item_id, field["id"], option_id)
+            if field.get("options") and isinstance(field["options"], dict):
+                option_id = field["options"].get(value)
+                if option_id:
+                    print(f"  Setting {field_name} = {value}")
+                    github.update_project_item_single_select(project_id, item_id, field["id"], option_id)
+                else:
+                    print(f"  WARNING: Option '{value}' not found for field '{field_name}'")
             else:
-                print(f"  WARNING: Option '{value}' not found for field '{field_name}'")
+                print(f"  Setting {field_name} = {value} (option_id must be provided by LLM)")
+                github.update_project_item_single_select(project_id, item_id, field["id"], value)
         else:
             print(f"  Setting {field_name} = {value}")
             github.update_project_item_field(project_id, item_id, field["id"], value)
@@ -585,6 +697,8 @@ def main():
         github.remove_label(issue_number, config.trigger_label)
 
     print()
+    print("=" * 60)
+    print("AI Issue Writer - Complete")
     print("=" * 60)
     print("AI Issue Writer - Complete")
     print("=" * 60)

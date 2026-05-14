@@ -7,11 +7,10 @@ on:
 permissions:
   contents: read
   issues: write
-  repository-projects: write
 
 jobs:
   ai-process:
-    if: github.event.label.name == 'ai-writer'
+    if: github.event.label.name == 'ai-process'
     runs-on: ubuntu-latest
 
     steps:
