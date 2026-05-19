@@ -21,32 +21,42 @@ project_id: "3"
 
 # Field IDs from your GitHub Project (required for User-level Projects)
 # How to find field IDs:
-# 1. Open your GitHub Project in the browser
+# 1. Open your GitHub Project in the browser (e.g. github.com/users/Aless1x/projects/3)
 # 2. Open DevTools (F12) → Network tab → filter by "graphql"
-# 3. Click on any field in the project to trigger a GraphQL request
-# 4. In the request payload, look for "fieldId" values
+# 3. Click on a field value in the project table to change it
+# 4. Look for the "updateProjectV2ItemFieldValue" mutation in the request payload
+# 5. Copy the "fieldId" value (looks like: PVTSSF_lADOxxxxxxxx)
+#
+# Replace the placeholder values below with your actual field IDs!
 field_ids:
-  Epic: "PVTSSF_lADOxxxxxx"
-  Category: "PVTSSF_lADOxxxxxx"
-  Priority: "PVTSSF_lADOxxxxxx"
-  Target Release: "PVTSSF_lADOxxxxxx"
+  Epic: "PVTSSF_lADOxxxxxxxx"
+  Category: "PVTSSF_lADOxxxxxxxx"
+  Priority: "PVTSSF_lADOxxxxxxxx"
+  Target Release: "PVTSSF_lADOxxxxxxxx"
 
 # Field types and options for single_select fields
 # Use "text" for plain text fields
 # For single_select, provide the option IDs (found the same way as field IDs)
+#
+# How to find option IDs:
+# 1. In the same GraphQL request payload, look for "optionId" under the field value
+# 2. Or change a single_select field and look for the optionId in the mutation payload
+# 3. Option IDs look like: PVTSSO_lADOxxxxxxxx
+#
+# Replace the placeholder values below with your actual option IDs!
 field_types:
   Epic: "text"
   Category:
     type: "single_select"
     options:
-      "Frontend": "PVTSSO_lADOxxxxxx"
-      "Backend": "PVTSSO_lADOxxxxxx"
+      "Frontend": "PVTSSO_lADOxxxxxxxx"
+      "Backend": "PVTSSO_lADOxxxxxxxx"
   Priority:
     type: "single_select"
     options:
-      "Low": "PVTSSO_lADOxxxxxx"
-      "Medium": "PVTSSO_lADOxxxxxx"
-      "High": "PVTSSO_lADOxxxxxx"
+      "Low": "PVTSSO_lADOxxxxxxxx"
+      "Medium": "PVTSSO_lADOxxxxxxxx"
+      "High": "PVTSSO_lADOxxxxxxxx"
   Target Release: "text"
 
 # Custom fields to be filled by the LLM

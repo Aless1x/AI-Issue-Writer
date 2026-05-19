@@ -1,75 +1,112 @@
 # AI Issue Writer
 
-Ein GitHub Actions Workflow, der Issues automatisch anhand eines Labels mit AI befüllt.
+A GitHub Actions workflow that automatically fills in issues using AI when a specific label is applied.
 
-## Funktionsweise
+## How It Works
 
-1. Ein Issue wird mit dem Trigger-Label (z.B. `ai-process`) markiert
-2. Der Workflow liest den Issue-Titel und die bestehende Beschreibung
-3. Die AI (LLM) generiert basierend auf:
-   - Dem Issue-Titel und der Beschreibung
-   - Dem Projekt-Kontext aus der Config
-   - Der `AGENTS.md` (falls vorhanden)
-   - Allen anderen Issues im Projekt (nur Titel)
-4. Die AI befüllt die konfigurierten Project-Felder und die Issue-Beschreibung
+1. An issue is created and labeled with the trigger label (e.g. `ai-process`)
+2. The workflow reads the issue title and existing description
+3. The AI (LLM) generates content based on:
+   - The issue title and description
+   - Project context from the config
+   - `AGENTS.md` (if present in repo root)
+   - All other issues in the project (titles only)
+4. The AI fills in the configured project fields and updates the issue description
 
 ## Setup
 
-### 1. GitHub Project vorbereiten
+### 1. Prepare Your GitHub Project
 
-Erstelle ein GitHub Project und definiere die Felder die die AI befüllen soll (z.B. Epic, Category, Priority, Target Release).
+Create a GitHub Project and define the fields you want the AI to fill (e.g. Epic, Category, Priority, Target Release).
 
-**Wichtig:** Bei User-level Projects (`github.com/users/<name>/projects/<number>`) hat der `GITHUB_TOKEN` keinen GraphQL-Lesezugriff auf das Project. Du musst daher die Field-IDs und Option-IDs manuell in die Config eintragen.
+**Important:** For User-level Projects (`github.com/users/<name>/projects/<number>`), the `GITHUB_TOKEN` does **NOT** have GraphQL read access. You must manually enter Field IDs and Option IDs in the config.
 
-### 2. Field-IDs und Option-IDs ermitteln
+### 2. Find Field IDs and Option IDs
 
-1. Öffne dein GitHub Project im Browser
-2. Öffne die DevTools (F12) → Network Tab → filtere nach `graphql`
-3. Klicke auf ein beliebiges Feld im Project um einen GraphQL-Request auszulösen
-4. Im Request-Payload findest du die `fieldId` (z.B. `PVTSSF_lADOxxxxxx`)
-5. Für single_select-Felder: Klicke auf eine Option und finde die `optionId` (z.B. `PVTSSO_lADOxxxxxx`)
+#### Finding Field IDs
 
-### 3. Config anpassen
+1. Open your GitHub Project in the browser (e.g. `https://github.com/users/Aless1x/projects/3`)
+2. Open DevTools (`F12` or `Cmd+Option+I` on Mac)
+3. Go to the **Network** tab
+4. Filter by `graphql` in the filter box
+5. Click on any field value in your project table to change it (e.g. change a status)
+6. Look for the GraphQL request in the Network tab (it will be a `POST` to `graphql`)
+7. Click on the request and go to the **Payload** tab
+8. Look for the `updateProjectV2ItemFieldValue` mutation
+9. Find the `fieldId` value — it looks like: `PVTSSF_lADOxxxxxxxx`
+10. Repeat for each field you want to use
 
-Bearbeite `.ai-issue-config.yml` im Repository-Root:
+#### Finding Option IDs (for single_select fields)
+
+In the same GraphQL request payload:
+1. Look at the `value` section of the mutation
+2. For single_select fields, you'll see an `optionId` field
+3. The option ID looks like: `PVTSSO_lADOxxxxxxxx`
+4. Repeat for each option you want to use
+
+**Example of what to look for in the payload:**
+```json
+{
+  "query": "mutation updateProjectV2ItemFieldValue...",
+  "variables": {
+    "input": {
+      "projectId": "PVT_xxx",
+      "itemId": "PVTI_xxx",
+      "fieldId": "PVTSSF_lADOxxxxxxxx",
+      "value": {
+        "singleSelectOptionId": "PVTSSO_lADOxxxxxxxx"
+      }
+    }
+  }
+}
+```
+
+### 3. Configure the Project
+
+Edit `.ai-issue-config.yml` in your repository root:
 
 ```yaml
 llm:
-  api_url: "https://deine-llm-endpoint/v1"
-  model: "dein-modell-name"
+  api_url: "https://your-llm-endpoint/v1"
+  model: "your-model-name"
 
 trigger_label: "ai-process"
 
 project_context: |
-  Beschreibe dein Projekt hier...
+  Describe your project here. Include architecture, tech stack,
+  coding conventions, and any other relevant context that helps
+  the LLM understand and categorize issues correctly.
 
-# Nur die Project-Number aus der URL
+# Only the project number from the URL
 project_id: "3"
 
-# Field-IDs aus dem Project (siehe Schritt 2)
+# Field IDs from your GitHub Project (required for User-level Projects)
+# Replace the placeholder values with your actual field IDs!
 field_ids:
-  Epic: "PVTSSF_lADOxxxxxx"
-  Category: "PVTSSF_lADOxxxxxx"
-  Priority: "PVTSSF_lADOxxxxxx"
-  Target Release: "PVTSSF_lADOxxxxxx"
+  Epic: "PVTSSF_lADOxxxxxxxx"
+  Category: "PVTSSF_lADOxxxxxxxx"
+  Priority: "PVTSSF_lADOxxxxxxxx"
+  Target Release: "PVTSSF_lADOxxxxxxxx"
 
-# Field-Typen und Options für single_select-Felder
+# Field types and options for single_select fields
+# Use "text" for plain text fields
+# For single_select, provide the option IDs
 field_types:
   Epic: "text"
   Category:
     type: "single_select"
     options:
-      "Frontend": "PVTSSO_lADOxxxxxx"
-      "Backend": "PVTSSO_lADOxxxxxx"
+      "Frontend": "PVTSSO_lADOxxxxxxxx"
+      "Backend": "PVTSSO_lADOxxxxxxxx"
   Priority:
     type: "single_select"
     options:
-      "Low": "PVTSSO_lADOxxxxxx"
-      "Medium": "PVTSSO_lADOxxxxxx"
-      "High": "PVTSSO_lADOxxxxxx"
+      "Low": "PVTSSO_lADOxxxxxxxx"
+      "Medium": "PVTSSO_lADOxxxxxxxx"
+      "High": "PVTSSO_lADOxxxxxxxx"
   Target Release: "text"
 
-# Felder die die AI befüllen soll
+# Fields the AI should fill
 fields:
   - "Epic"
   - "Category"
@@ -90,31 +127,53 @@ remove_trigger_label: true
 dry_run: false
 ```
 
-### 4. LLM API Key als Secret hinterlegen
+### 4. Add LLM API Key as a Secret
 
-Gehe zu `Settings → Secrets and variables → Actions` und füge hinzu:
-- `LLM_API_KEY` – Dein API-Key für die LLM-Endpunkt
+Go to `Settings → Secrets and variables → Actions` and add:
+- `LLM_API_KEY` – Your API key for the LLM endpoint
 
-### 5. AGENTS.md (optional)
+### 5. AGENTS.md (Optional)
 
-Erstelle eine `AGENTS.md` im Repository-Root. Diese wird automatisch eingelesen und gibt der AI zusätzlichen Kontext über Coding-Konventionen, Architektur-Entscheidungen etc.
+Create an `AGENTS.md` file in your repository root. It will be automatically read and provides the AI with additional context about coding conventions, architecture decisions, etc.
 
-## Workflow testen
+## Testing the Workflow
 
-1. Erstelle ein Issue mit Titel und optional einer kurzen Beschreibung
-2. Füge das Label `ai-process` hinzu
-3. Der Workflow startet automatisch und befüllt das Issue
+1. Create an issue with a title and optional description
+2. Add the label `ai-process`
+3. The workflow will automatically start and fill in the issue
 
 ### Dry Run
 
-Setze `dry_run: true` in der Config um die AI-Ausgabe zu sehen ohne Änderungen vorzunehmen.
+Set `dry_run: true` in the config to see the AI output without making any changes.
 
 ## Repository-Project vs User-Project
 
 | | Repository-Project | User-Project |
 |---|---|---|
 | URL | `github.com/<owner>/<repo>/projects/<n>` | `github.com/users/<name>/projects/<n>` |
-| GraphQL Zugriff | Funktioniert mit `GITHUB_TOKEN` | **Nicht** mit `GITHUB_TOKEN` |
-| Config | `field_ids` nicht nötig | `field_ids` **erforderlich** |
+| GraphQL Access | Works with `GITHUB_TOKEN` | **NOT** available with `GITHUB_TOKEN` |
+| Config | `field_ids` not required | `field_ids` **required** |
 
-Bei einem Repository-Project kannst du `field_ids` und `field_types` aus der Config entfernen – die Felder werden dann automatisch per GraphQL ausgelesen.
+For a Repository-Project, you can remove `field_ids` and `field_types` from the config — the fields will be automatically fetched via GraphQL.
+
+## Troubleshooting
+
+### GraphQL Error: "Could not resolve to a ProjectV2 with the number X"
+
+This happens when using a User-level Project with `GITHUB_TOKEN`. The token doesn't have access to user projects via GraphQL.
+
+**Solution:** Enter the `field_ids` and `field_types` manually in the config (see step 2 above).
+
+### GraphQL Error: "Resource not accessible by integration"
+
+Same issue — `GITHUB_TOKEN` doesn't have permission for User-level Projects.
+
+**Solution:** Use `field_ids` in the config instead of relying on GraphQL fetches.
+
+### Why not use a Personal Access Token (PAT)?
+
+Using a PAT would work, but:
+- PATs give broad access to your account
+- Not suitable for team projects or organizations
+- Field IDs are safe to commit — they only reference specific fields in your project
+- No security risk with `field_ids` in the config
